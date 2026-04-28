@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>遥感图像建筑物提取系统</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+        <div class="container">
+            <a class="navbar-brand" href="/">
+                <i class="bi bi-building me-2"></i>遥感图像建筑物提取系统
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item">
+                        <a class="nav-link active" href="/">
+                            <i class="bi bi-image me-1"></i>单图预测
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/batch">
+                            <i class="bi bi-collection me-1"></i>批量处理
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/compare">
+                            <i class="bi bi-clipboard-check me-1"></i>评估对比
+                        </a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-4">
+        <div class="row">
+            <div class="col-lg-4">
+                <div class="card shadow-sm mb-4">
+                    <div class="card-header bg-primary text-white">
+                        <h5 class="mb-0"><i class="bi bi-upload me-2"></i>上传图像</h5>
+                    </div>
+                    <div class="card-body">
+                        <form id="uploadForm" enctype="multipart/form-data">
+                            <div class="mb-3">
+                                <label for="imageInput" class="form-label">选择遥感图像</label>
+                                <input type="file" class="form-control" id="imageInput" 
+                                       accept=".jpg,.jpeg,.png,.tif,.tiff" required>
+                                <div class="form-text">支持格式: JPG, PNG, TIF, TIFF</div>
+                            </div>
+                            
+                            <div class="accordion mb-3" id="advancedSettings">
+                                <div class="accordion-item">
+                                    <h2 class="accordion-header">
+                                        <button class="accordion-button collapsed" type="button" 
+                                                data-bs-toggle="collapse" data-bs-target="#collapseSettings">
+                                            高级设置
+                                        </button>
+                                    </h2>
+                                    <div id="collapseSettings" class="accordion-collapse collapse" 
+                                         data-bs-parent="#advancedSettings">
+                                        <div class="accordion-body">
+                                            <div class="mb-3">
+                                                <label for="threshold" class="form-label">
+                                                    分割阈值: <span id="thresholdValue">0.5</span>
+                                                </label>
+                                                <input type="range" class="form-range" id="threshold" 
+                                                       min="0.1" max="0.9" step="0.05" value="0.5">
+                                            </div>
+                                            <div class="form-check mb-2">
+                                                <input class="form-check-input" type="checkbox" 
+                                                       id="applyMorphology" checked>
+                                                <label class="form-check-label" for="applyMorphology">
+                                                    应用形态学处理（去除孔洞）
+                                                </label>
+                                            </div>
+                                            <div class="mb-3" id="kernelSizeDiv">
+                                                <label for="kernelSize" class="form-label">
+                                                    形态学核大小: <span id="kernelValue">3</span>
+                                                </label>
+                                                <input type="range" class="form-range" id="kernelSize" 
+                                                       min="3" max="11" step="2" value="3">
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <button type="submit" class="btn btn-primary w-100" id="submitBtn">
+                                <i class="bi bi-play-circle me-2"></i>开始预测
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+                <div class="card shadow-sm mb-4" id="loadingCard" style="display: none;">
+                    <div class="card-body text-center">
+                        <div class="spinner-border text-primary mb-3" role="status">
+                            <span class="visually-hidden">处理中...</span>
+                        </div>
+                        <h5 class="text-primary">正在处理图像...</h5>
+                        <p class="text-muted small">请稍候，模型正在进行建筑物分割</p>
+                    </div>
+                </div>
+
+                <div class="card shadow-sm mb-4" id="resultCard" style="display: none;">
+                    <div class="card-header bg-success text-white">
+                        <h5 class="mb-0"><i class="bi bi-check-circle me-2"></i>预测结果</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="row g-2 mb-3">
+                            <div class="col-6">
+                                <div class="stat-box bg-info text-white rounded p-2 text-center">
+                                    <div class="small">建筑物数量</div>
+                                    <div class="h5 mb-0" id="buildingCount">-</div>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="stat-box bg-warning text-dark rounded p-2 text-center">
+                                    <div class="small">占地面积</div>
+                                    <div class="h5 mb-0" id="buildingArea">-</div>
+                                    <div class="small">平方米</div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="d-grid gap-2">
+                            <button class="btn btn-outline-primary btn-sm" id="downloadMaskBtn">
+                                <i class="bi bi-download me-1"></i>下载掩膜
+                            </button>
+                            <button class="btn btn-outline-secondary btn-sm" id="downloadGeoJSONBtn">
+                                <i class="bi bi-file-earmark-json me-1"></i>下载GeoJSON
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-8">
+                <div class="card shadow-sm mb-4" id="imageCard" style="display: none;">
+                    <div class="card-header">
+                        <ul class="nav nav-tabs card-header-tabs" id="imageTabs">
+                            <li class="nav-item">
+                                <button class="nav-link active" data-tab="overlay">叠加显示</button>
+                            </li>
+                            <li class="nav-item">
+                                <button class="nav-link" data-tab="original">原图</button>
+                            </li>
+                            <li class="nav-item">
+                                <button class="nav-link" data-tab="mask">掩膜</button>
+                            </li>
+                            <li class="nav-item">
+                                <button class="nav-link" data-tab="compare">对比滑块</button>
+                            </li>
+                        </ul>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="tab-content">
+                            <div class="tab-pane active" id="overlayTab">
+                                <div class="image-container">
+                                    <img id="overlayImage" class="img-fluid" alt="叠加显示">
+                                </div>
+                            </div>
+                            <div class="tab-pane" id="originalTab" style="display: none;">
+                                <div class="image-container">
+                                    <img id="originalImage" class="img-fluid" alt="原图">
+                                </div>
+                            </div>
+                            <div class="tab-pane" id="maskTab" style="display: none;">
+                                <div class="image-container">
+                                    <img id="maskImage" class="img-fluid" alt="掩膜">
+                                </div>
+                            </div>
+                            <div class="tab-pane" id="compareTab" style="display: none;">
+                                <div class="image-compare-container">
+                                    <div class="compare-wrapper" id="compareWrapper">
+                                        <div class="compare-overlay">
+                                            <img id="compareOverlay" alt="叠加层">
+                                            <div class="compare-slider" id="compareSlider"></div>
+                                        </div>
+                                        <img id="compareOriginal" alt="原图">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card shadow-sm" id="placeholderCard">
+                    <div class="card-body text-center py-5">
+                        <i class="bi bi-images display-1 text-muted mb-3"></i>
+                        <h4 class="text-muted">上传遥感图像开始建筑物提取</h4>
+                        <p class="text-muted">支持 JPG、PNG、TIF 格式的遥感图像</p>
+                        <div class="mt-4">
+                            <div class="row justify-content-center">
+                                <div class="col-md-4">
+                                    <div class="card bg-light">
+                                        <div class="card-body">
+                                            <i class="bi bi-building text-primary h3"></i>
+                                            <h6 class="mt-2">建筑物提取</h6>
+                                            <p class="small text-muted mb-0">深度学习U-Net模型</p>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="card bg-light">
+                                        <div class="card-body">
+                                            <i class="bi bi-map text-success h3"></i>
+                                            <h6 class="mt-2">GeoJSON输出</h6>
+                                            <p class="small text-muted mb-0">轮廓提取与矢量化</p>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="card bg-light">
+                                        <div class="card-body">
+                                            <i class="bi bi-calculator text-warning h3"></i>
+                                            <h6 class="mt-2">面积计算</h6>
+                                            <p class="small text-muted mb-0">基于空间分辨率</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast-container position-fixed bottom-0 end-0 p-3">
+        <div id="errorToast" class="toast bg-danger text-white" role="alert">
+            <div class="toast-body">
+                <i class="bi bi-exclamation-triangle me-2"></i>
+                <span id="errorMessage">发生错误</span>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="/static/js/main.js"></script>
+</body>
+</html>
