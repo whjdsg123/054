@@ -43,8 +43,16 @@
         <div class="row">
             <div class="col-lg-4">
                 <div class="card shadow-sm mb-4">
-                    <div class="card-header bg-primary text-white">
+                    <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
                         <h5 class="mb-0"><i class="bi bi-upload me-2"></i>上传图像</h5>
+                        <div class="dropdown">
+                            <button class="btn btn-sm btn-outline-light dropdown-toggle" type="button" 
+                                    id="modelDropdown" data-bs-toggle="dropdown">
+                                <i class="bi bi-hdd-stack me-1"></i><span id="currentModelName">加载模型中...</span>
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end" id="modelList">
+                            </ul>
+                        </div>
                     </div>
                     <div class="card-body">
                         <form id="uploadForm" enctype="multipart/form-data">
@@ -53,6 +61,18 @@
                                 <input type="file" class="form-control" id="imageInput" 
                                        accept=".jpg,.jpeg,.png,.tif,.tiff" required>
                                 <div class="form-text">支持格式: JPG, PNG, TIF, TIFF</div>
+                            </div>
+                            
+                            <div class="mb-3">
+                                <label for="spatialResolution" class="form-label">
+                                    空间分辨率 (米/像素)
+                                </label>
+                                <div class="input-group">
+                                    <input type="number" class="form-control" id="spatialResolution" 
+                                           value="1.0" min="0.001" step="0.001">
+                                    <span class="input-group-text">m/pixel</span>
+                                </div>
+                                <div class="form-text">用于计算建筑物实际占地面积</div>
                             </div>
                             
                             <div class="accordion mb-3" id="advancedSettings">
@@ -73,6 +93,7 @@
                                                 <input type="range" class="form-range" id="threshold" 
                                                        min="0.1" max="0.9" step="0.05" value="0.5">
                                             </div>
+                                            
                                             <div class="form-check mb-2">
                                                 <input class="form-check-input" type="checkbox" 
                                                        id="applyMorphology" checked>
@@ -80,12 +101,43 @@
                                                     应用形态学处理（去除孔洞）
                                                 </label>
                                             </div>
+                                            
                                             <div class="mb-3" id="kernelSizeDiv">
                                                 <label for="kernelSize" class="form-label">
                                                     形态学核大小: <span id="kernelValue">3</span>
                                                 </label>
                                                 <input type="range" class="form-range" id="kernelSize" 
                                                        min="3" max="11" step="2" value="3">
+                                            </div>
+                                            
+                                            <hr>
+                                            
+                                            <div class="form-check mb-2">
+                                                <input class="form-check-input" type="checkbox" 
+                                                       id="isMultispectral">
+                                                <label class="form-check-label" for="isMultispectral">
+                                                    多光谱图像处理 (TIF/TIFF)
+                                                </label>
+                                            </div>
+                                            
+                                            <div class="mb-3" id="multispectralSettings" style="display: none;">
+                                                <label class="form-label">波段选择</label>
+                                                <div class="mb-2">
+                                                    <button type="button" class="btn btn-sm btn-outline-info" 
+                                                            id="scanBandsBtn">
+                                                        <i class="bi bi-search me-1"></i>扫描波段
+                                                    </button>
+                                                </div>
+                                                <div id="bandSelection" style="display: none;">
+                                                    <small class="text-muted d-block mb-2">
+                                                        检测到 <span id="detectedBands">0</span> 个波段
+                                                    </small>
+                                                    <div class="row g-2" id="bandCheckboxes">
+                                                    </div>
+                                                </div>
+                                                <div class="form-text mt-2">
+                                                    默认使用前3个波段作为RGB合成
+                                                </div>
                                             </div>
                                         </div>
                                     </div>
@@ -187,6 +239,13 @@
                                         <img id="compareOriginal" alt="原图">
                                     </div>
                                 </div>
+                                <div class="p-3 bg-light">
+                                    <div class="row text-center">
+                                        <div class="col">
+                                            <small class="text-muted">拖动滑块对比</small>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -204,7 +263,7 @@
                                         <div class="card-body">
                                             <i class="bi bi-building text-primary h3"></i>
                                             <h6 class="mt-2">建筑物提取</h6>
-                                            <p class="small text-muted mb-0">深度学习U-Net模型</p>
+                                            <p class="small text-muted mb-0">U-Net / U-Net++ 模型</p>
                                         </div>
                                     </div>
                                 </div>
@@ -222,7 +281,7 @@
                                         <div class="card-body">
                                             <i class="bi bi-calculator text-warning h3"></i>
                                             <h6 class="mt-2">面积计算</h6>
-                                            <p class="small text-muted mb-0">基于空间分辨率</p>
+                                            <p class="small text-muted mb-0">可自定义空间分辨率</p>
                                         </div>
                                     </div>
                                 </div>
@@ -235,6 +294,12 @@
     </div>
 
     <div class="toast-container position-fixed bottom-0 end-0 p-3">
+        <div id="successToast" class="toast bg-success text-white" role="alert">
+            <div class="toast-body">
+                <i class="bi bi-check-circle me-2"></i>
+                <span id="successMessage">操作成功</span>
+            </div>
+        </div>
         <div id="errorToast" class="toast bg-danger text-white" role="alert">
             <div class="toast-body">
                 <i class="bi bi-exclamation-triangle me-2"></i>
